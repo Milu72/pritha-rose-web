@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pritha Rose</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;background:#05070a;color:#c7d8e3;font-family:system-ui,sans-serif}
+body{display:flex;align-items:center;justify-content:center;overflow:hidden}
+canvas{display:block;width:min(100vw,56.25vh);height:min(177.7778vw,100vh);background:#000}
+button{position:fixed;right:14px;bottom:14px;border:1px solid #43545d;background:#101820;color:#dce9f0;border-radius:24px;padding:9px 16px;cursor:pointer}
+</style>
+</head>
+<body>
+<canvas id="scene" width="720" height="1280" aria-label="Animated rose written in letters"></canvas>
+<button id="toggle" type="button">Pause</button>
+<script>
+const canvas=document.getElementById('scene'),ctx=canvas.getContext('2d');
+const W=720,H=1280,SEC=19,TEXT='farihaanampritha*',SOURCE=["const clamp=x=>Math.max(0,Math.min(1,x));","function ease(a,b,t){let x=clamp((t-a)/(b-a));return x*x*(3-2*x)}","function rand(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}","const stems=Array.from({length:1100},()=>[between(-3.3,0),between(0,Math.PI*2)]);","const leaves=[[-2.3,.2,1.45],[-1.7,3.3,1.35],[-1.05,1.7,1],[-.05,.9,.6],[-.05,4,.6]];","const leafUV=leaves.map(()=>Array.from({length:420},()=>[between(-1,1),rand()]));","const spark=Array.from({length:220},()=>[between(-3,3),between(-3.5,3),between(-2,2),between(.15,.55)]);","function draw(t){","function loop(now){if(!paused)elapsed+=(now-last)/1000;last=now;"];
+const clamp=x=>Math.max(0,Math.min(1,x));
+function ease(a,b,t){let x=clamp((t-a)/(b-a));return x*x*(3-2*x)}
+let seed=7;
+function rand(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
+const between=(a,b)=>a+(b-a)*rand();
+const glyphCanvas=document.createElement('canvas');glyphCanvas.width=15;glyphCanvas.height=17;
+const gc=glyphCanvas.getContext('2d'),glyphs={};
+for(const ch of new Set(TEXT)){
+ gc.clearRect(0,0,15,17);gc.font='bold italic 13px Georgia';gc.textAlign='center';gc.textBaseline='middle';gc.fillStyle='white';gc.fillText(ch,7,8);
+ let d=gc.getImageData(0,0,15,17).data,pts=[];
+ for(let y=0;y<17;y++)for(let x=0;x<15;x++)if(d[(y*15+x)*4+3]>90)pts.push([x-7,y-8]);
+ glyphs[ch]=Array.from({length:48},(_,i)=>pts[i%pts.length]);
+}
+const petalsUV=[];
+for(let i=0;i<30;i++){
+ let k=i/29,uv=[];
+ for(let row=0;row<17;row++){
+  let v=.12+.88*row/16,n=Math.floor(5+30*(.25+.75*k)*Math.pow(Math.sin(Math.PI*Math.min(v*.6+.08,1)),.6));
+  for(let j=0;j<n;j++)uv.push([-1+2*j/(n-1),v]);
+ }petalsUV.push(uv);
+}
+const stems=Array.from({length:1100},()=>[between(-3.3,0),between(0,Math.PI*2)]);
+const leaves=[[-2.3,.2,1.45],[-1.7,3.3,1.35],[-1.05,1.7,1],[-.05,.9,.6],[-.05,4,.6]];
+const leafUV=leaves.map(()=>Array.from({length:420},()=>[between(-1,1),rand()]));
+const spark=Array.from({length:220},()=>[between(-3,3),between(-3.5,3),between(-2,2),between(.15,.55)]);
+const image=ctx.createImageData(W,H);
+const glowCanvas=document.createElement('canvas');glowCanvas.width=180;glowCanvas.height=320;
+const glowCtx=glowCanvas.getContext('2d');
+function draw(t){
+ let pts=[],bloom=ease(5,11,t);
+ function add(x,y,z,r,g,b){pts.push([x,y,z,r,g,b])}
+ for(let i=0;i<30;i++){
+  let k=i/29,grow=ease(3+1.5*(1-k),5.5+1.5*(1-k),t);
+  if(!grow)continue;
+  let open=.05+bloom*.95*Math.pow(k,1.3),len=(.7+.85*k)*grow,rr=[.04+.2*k],yy=[0];
+  for(let j=0;j<60;j++){
+   let s=j/59,ang=open+(.5+.4*k*bloom)*(1-2*s)+bloom*k*.8*Math.pow(s,5);
+   rr.push(rr[j]+Math.sin(ang)*len/60);yy.push(yy[j]+Math.cos(ang)*len/60);
+  }
+  for(const [u,v0] of petalsUV[i]){
+   let v=v0*(1-.38*u*u),width=Math.pow(Math.sin(Math.PI*clamp(v*.6+.08)),.6);
+   let a=i*2.39996+u*width*(1.05-.3*k),f=clamp(v)*59,idx=Math.floor(f),q=f-idx;
+   let rad=rr[idx]*(1-q)+rr[idx+1]*q+.05*u*u,y=yy[idx]*(1-q)+yy[idx+1]*q+.025*Math.sin(5*u+i)*v*v;
+   let m=Math.pow(v,1.4),lip=clamp((v*(1+.38*u*u)-.86)/.14),light=.82+.28*(i%3)/2;
+   add(rad*Math.cos(a),y,rad*Math.sin(a),(50*(1-m)+205*m)*(1-lip)*light+255*lip*light,18*m*(1-lip)*light+150*lip*light,(22*(1-m)+95*m)*(1-lip)*light+190*lip*light);
+  }
+ }
+ let top=-3.3+3.3*ease(0,3.5,t);
+ for(const [y,a] of stems)if(y<=top){
+  let m=(Math.cos(a)+1)/2;
+  add(.18*Math.sin(y*1.1)+.055*Math.cos(a),y,.1*Math.sin(y*.7)+.055*Math.sin(a),15+55*m,90+125*m,55+75*m);
+ }
+ leaves.forEach(([h,az,size],j)=>{
+  let g=ease(1+j*.4,3.5+j*.4,t);if(!g)return;
+  for(const [u,v] of leafUV[j]){
+   let side=u*.32*Math.sin(Math.PI*Math.pow(v,.8))*(1+.08*Math.sin(v*45)),out=v*size*g;
+   let x=.18*Math.sin(h*1.1)+Math.cos(az)*out-Math.sin(az)*side*size*g;
+   let z=.1*Math.sin(h*.7)+Math.sin(az)*out+Math.cos(az)*side*size*g;
+   let y=h+(Math.sin(v*2.4)*.5-.15*v+.1*u*u)*size*g,vein=1+.45*Math.exp(-Math.pow(u*8,2));
+   add(x,y,z,(10+50*v)*vein,(105+95*v)*vein,(65+60*v)*vein);
+  }
+ });
+ for(let i=0;i<Math.floor(220*ease(8,12,t));i++){
+  let [x,y,z,sp]=spark[i];y=((y-sp*t+3.5)%6.5+6.5)%6.5-3.5;x+=.15*Math.sin(t*2*sp+z*5);add(x,y,z,215,60,130);
+ }
+ let a=.35*t,ca=Math.cos(a),sa=Math.sin(a),ct=Math.cos(.5),st=Math.sin(.5),zoom=190+25*ease(0,12,t);
+ let projected=[];
+ for(let [x,y,z,r,g,b] of pts){
+  let xx=x*ca-z*sa,zz=x*sa+z*ca,yy=y*ct-zz*st;zz=y*st+zz*ct;
+  let p=9/(9-zz),px=Math.floor(W/2+xx*p*zoom),py=Math.floor(430-yy*p*zoom);
+  if(px>8&&px<W-8&&py>9&&py<H-339)projected.push([px,py,zz,r,g,b]);
+ }
+ projected.sort((a,b)=>a[2]-b[2]);
+ let d=image.data;d.fill(0);
+ for(let j=3;j<d.length;j+=4)d[j]=255;
+ for(let i=0;i<projected.length;i++){
+  let [x,y,z,r,g,b]=projected[i],light=Math.max(.35,Math.min(1.25,.82+.22*z)),gs=glyphs[TEXT[i%TEXT.length]];
+  r=Math.min(255,r*light);g=Math.min(255,g*light);b=Math.min(255,b*light);
+  for(const [dx,dy] of gs){let n=((y+dy)*W+x+dx)*4;d[n]=r;d[n+1]=g;d[n+2]=b}
+ }
+ ctx.putImageData(image,0,0);
+ glowCtx.clearRect(0,0,180,320);glowCtx.drawImage(canvas,0,0,180,320);
+ ctx.save();ctx.globalCompositeOperation='screen';ctx.globalAlpha=.23;ctx.filter='blur(16px)';ctx.drawImage(glowCanvas,0,0,W,H);ctx.restore();
+ ctx.fillStyle='#060a0e';ctx.fillRect(0,H-330,W,330);
+ ctx.font='15px monospace';ctx.fillStyle='#5ae6aa';ctx.fillText('rose.js  >  blooming for Fariha Anam Pritha',20,H-308);
+ let pos=Math.min(SEC,t)/SEC*(SOURCE.length-1),cur=Math.floor(pos),row=0;
+ ctx.fillStyle='#96afc3';
+ for(let n=Math.max(0,cur-12);n<=cur;n++){
+  let line=n<cur?SOURCE[n]:SOURCE[n].slice(0,Math.floor((pos-cur)*SOURCE[n].length))+'_';
+  ctx.fillText(String(n+1).padStart(3)+'  '+line.slice(0,75),20,H-290+row++*21);
+ }
+}
+let elapsed=0,last=performance.now(),paused=false,previous=0;
+function loop(now){if(!paused)elapsed+=(now-last)/1000;last=now;
+ if(now-previous>45){draw(elapsed%(SEC+4));previous=now}requestAnimationFrame(loop)}
+document.getElementById('toggle').onclick=()=>{paused=!paused;document.getElementById('toggle').textContent=paused?'Play':'Pause'};
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
